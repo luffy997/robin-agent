@@ -4,6 +4,8 @@ import os
 import re
 from pathlib import Path
 
+from robin.security import is_secret_env_name
+
 
 ENV_KEY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -24,7 +26,7 @@ def _parse_env_line(line):
     if line.startswith("export "):
         line = line[len("export "):].strip()
     if "=" not in line:
-        raise ValueError(f"invalid .env line: {line}")
+        raise ValueError("invalid .env line: expected NAME=value")
     name, value = line.split("=", 1)
     name = name.strip()
     if not ENV_KEY_PATTERN.match(name):
@@ -68,3 +70,65 @@ def provider_env(name, legacy_names=(), default=""):
         if value:
             return value
     return default
+
+
+def user_config_dir():
+    """用户配置不随工作区切换；ROBIN_HOME 可用于隔离安装和测试。"""
+    return Path(os.environ.get("ROBIN_HOME") or Path.home() / ".robin").expanduser()
+
+
+def _read_env(path):
+    return dict(filter(None, (_parse_env_line(line) for line in path.read_text(encoding="utf-8").splitlines())))
+
+
+def ensure_user_config():
+    root = user_config_dir()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    templates = {
+        "config.env": "# User-wide model configuration. Project .env and shell variables take precedence.\n# ROBIN_PROVIDER=deepseek\n# ROBIN_DEEPSEEK_MODEL=your-model\n# ROBIN_DEEPSEEK_API_BASE=https://api.deepseek.com/anthropic\n",
+        "auth.env": "# User-wide API keys. Keep this file private.\n# ROBIN_DEEPSEEK_API_KEY=your-key\n",
+    }
+    for name, text in templates.items():
+        path = root / name
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(text)
+    return root
+
+
+def load_user_config():
+    root = ensure_user_config()
+    loaded = {**_read_env(root / "config.env"), **_read_env(root / "auth.env")}
+    for name, value in loaded.items():
+        os.environ.setdefault(name, value)
+    return loaded
+
+
+def import_user_config(source):
+    """显式迁移已有配置；只导入 Robin 及其兼容供应商变量，不复制业务环境。"""
+    values = _read_env(Path(source).expanduser())
+    values = {name: value for name, value in values.items()
+              if name.startswith(("ROBIN_", "OPENAI_", "ANTHROPIC_", "DEEPSEEK_", "RIGHT_CODES_"))
+              and name != "ROBIN_HOME" and value}
+    root = ensure_user_config()
+    for filename, secret in (("config.env", False), ("auth.env", True)):
+        path = root / filename
+        existing = _read_env(path)
+        existing.update({name: value for name, value in values.items() if is_secret_env_name(name) == secret})
+        # 排他创建临时文件，并原子替换，避免认证文件在写入时暴露或截断。
+        import tempfile
+        fd, temporary = tempfile.mkstemp(dir=root, prefix=".config-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                for name, value in sorted(existing.items()):
+                    stream.write(f'{name}="{value}"\n')
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    return root

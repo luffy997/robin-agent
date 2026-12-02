@@ -27,6 +27,7 @@ Robin 是一个优先面向 Linux 的本地命令行编码助手。通过自然�
 uv sync --locked
 cp .env.example .env
 # 编辑 .env，填写所用模型服务的地址、模型名和密钥。
+uv run robin --import-env .env  # 保存到用户目录，之后可在任意工作区复用
 uv run robin --help
 uv run robin
 ```
@@ -73,7 +74,9 @@ uv run robin --provider openai --api chat-completions \
 uv run robin --provider ollama --model qwen3.5:4b
 ```
 
-配置优先级为 CLI 参数 → 环境配置 → 默认值。注意：当前实现从目标工作区的仓库根目录向上查找 `.env`，加载时会覆盖同名 Shell 环境变量。使用 `--cwd` 切换项目时，请检查目标项目实际加载的配置；不会自动读取 Robin 安装目录里的 `.env`。
+首次启动会创建 `~/.robin/config.env`（模型、地址、协议等）和 `~/.robin/auth.env`（API 密钥），新建目录权限为 `0700`，新建文件权限为 `0600`。可直接编辑，也可执行 `uv run robin --import-env /path/to/.env` 导入现有配置；导入只包含模型相关变量，密钥单独存放，不显示密钥值。导入时同名设置被替换，其他设置保留；不会自动复制项目密钥。`ROBIN_HOME` 可指定其他用户配置目录。
+
+同名变量优先级为 CLI 参数 → 项目 `.env` → Shell 环境变量 → 用户配置 → 默认值。项目 `.env` 仍从目标工作区的仓库根目录向上查找，并覆盖同名 Shell 环境变量；用户配置不随 `--cwd` 切换。旧供应商变量如 `DEEPSEEK_API_KEY` 仍作为对应 `ROBIN_` 变量未配置时的回退。用户目录的密钥是本地明文文件，不是系统钥匙串。
 
 模型容量由本地配置提供，不是自动向服务查询：`--max-new-tokens` / `--context-window` → `ROBIN_MAX_NEW_TOKENS` / `ROBIN_CONTEXT_WINDOW` → 工作区仓库根目录的 `robin.models.json` → 默认输出 16,384、上下文 128,000 token。应填写网关与模型真正支持的上限。
 

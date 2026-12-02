@@ -19,7 +19,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from robin.config import load_project_env, provider_env
+from robin.config import import_user_config, load_project_env, load_user_config, provider_env
 from robin.providers.clients import APIS, AnthropicCompatibleModelClient, OllamaModelClient, OpenAICompatibleModelClient
 from robin.runtime import Robin, SessionStore
 from robin.providers.limits import model_limits, positive_integer
@@ -272,6 +272,7 @@ def build_agent(args):
     # 这里是 CLI 到 runtime 的装配点：
     # 先采集工作区快照和加载项目级环境，再整理 secret 名单、模型后端和 session。
     workspace = WorkspaceContext.build(args.cwd)
+    load_user_config()
     load_project_env(workspace.repo_root)
     configured_secret_names = _configured_secret_names(args)
     store = SessionStore(workspace.repo_root + "/.robin/sessions")
@@ -318,6 +319,7 @@ def build_arg_parser():
     parser.add_argument("prompt", nargs="*", help="Optional one-shot prompt.")
     parser.add_argument("--api", choices=APIS, default=None, help="Model API protocol (or ROBIN_API).")
     parser.add_argument("--cwd", default=".", help="Workspace directory.")
+    parser.add_argument("--import-env", metavar="PATH", help="Import model settings and API keys into ~/.robin, then exit.")
     parser.add_argument(
         "--provider",
         choices=PROVIDER_CHOICES,
@@ -355,6 +357,10 @@ def build_arg_parser():
 def main(argv=None):
     """解析命令行参数并启动 Robin。"""
     args = build_arg_parser().parse_args(argv)
+    if args.import_env:
+        root = import_user_config(args.import_env)
+        print(f"配置已保存：{root / 'config.env'}\n认证已保存：{root / 'auth.env'}")
+        return 0
     agent = build_agent(args)
 
     model = getattr(agent.model_client, "model", getattr(args, "model", DEFAULT_OLLAMA_MODEL))

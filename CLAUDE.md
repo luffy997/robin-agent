@@ -172,7 +172,9 @@ shell 快照不读取文件内容，比较 size/mtime/ctime/inode/mode；遍历�
 
 ## 配置
 
-- `.env` 从 `repo_root` 向上查找并加载（`config.load_project_env`），已存在的环境变量会被 `.env` 覆盖。
+- 启动时创建并加载 `~/.robin/config.env` 与 `auth.env`，可用 `ROBIN_HOME` 隔离；新建目录 `0700`、文件 `0600`。
+- `--import-env PATH` 显式迁移模型变量，认证单独保存，导入后退出且不请求模型。
+- 同名变量顺序：CLI → 项目 `.env` → Shell 环境 → 用户配置 → 默认值。`.env` 从 `repo_root` 向上查找，覆盖同名环境变量；旧供应商变量仍作为 `ROBIN_` 变量的回退。
 - `ROBIN_PROVIDER` 默认 `deepseek`；模型与 base URL 默认值见 `cli.py`，DeepSeek 走
   Anthropic 兼容端点并显式关闭 thinking。
 - DeepSeek 显式切换 API 时由适配层转换关闭推理参数：Messages/Chat 使用

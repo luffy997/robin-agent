@@ -9,6 +9,7 @@
 
 | 主题 | 参考项目 | 状态 | 更新日期 |
 | --- | --- | --- | --- |
+| [用户级模型配置与认证](2026-12-02-user-configuration-and-authentication.md) | Codex 官方文档、Robin | 已实现 | 2026-12-02 |
 | [架构文档组织与源码核验](2026-11-24-architecture-documentation.md) | Robin | 已验证 | 2026-11-25 |
 | [历史裁剪与任务进度保留](2026-11-20-history-compaction.md) | 本地 OpenCode、本地 Pi 阅读版、Robin、LiteLLM | 已验证 | 2026-11-28 |
 | [工具输出截断与重复读取](2026-11-19-tool-output-pagination.md) | 本地 OpenCode、本地 Pi 阅读版、Robin | 已验证 | 2026-11-19 |
